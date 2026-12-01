@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MediaTransfer.Core/MediaTransfer.Core.csproj" />
+    <Project Path="src/MediaTransfer.Infrastructure/MediaTransfer.Infrastructure.csproj" />
+    <Project Path="src/MediaTransfer.Cli/MediaTransfer.Cli.csproj" />
+    <Project Path="src/MediaTransfer.Desktop/MediaTransfer.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/"><Project Path="tests/MediaTransfer.Tests/MediaTransfer.Tests.csproj" /></Folder>
+</Solution>

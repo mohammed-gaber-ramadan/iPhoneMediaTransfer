@@ -1,0 +1,23 @@
+iPhone Media Transfer for Windows — USB validation build 0.1.0
+
+This is a preproduction technical probe. Its physical-iPhone qualification is pending.
+
+Requirements:
+  * Windows 11 x64.
+  * Install Apple Devices from Microsoft Store using Apple's official guidance:
+    https://support.apple.com/en-us/120267
+  * Connect a data-capable USB cable, unlock your iPhone, and tap Trust/Allow.
+  * Select Settings > Apps > Photos > Keep Originals on iPhone.
+    Older iOS versions may show Photos directly under Settings.
+  * If iCloud Photos optimizes device storage, download originals to the phone first.
+  * Use NTFS or exFAT for videos larger than 4 GB. NAS is not qualified in this build.
+
+The installer does not install or redistribute Apple drivers. It cannot establish
+whether a missing device is disconnected, locked, untrusted or missing its driver.
+The published application includes its .NET runtime. No paid media codec is needed
+for copying. There is no account, media upload, source deletion, or telemetry.
+
+Do not disable SmartScreen or signature verification to run an unknown build.
+Distribution signing and clean-machine installation tests are release gates.
+
+Third-party runtime components retain their own licenses. See THIRD-PARTY-NOTICES.md.

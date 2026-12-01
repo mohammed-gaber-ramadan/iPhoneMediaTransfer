@@ -1,0 +1,4 @@
+Environment: Linux x86_64
+Command: c++ -std=c++20 -Wall -Wextra -Werror -O2 native/stream_core_tests.cpp -o /tmp/imt-stream-tests
+Execution: /tmp/imt-stream-tests
+12 native portable tests passed. Large lengths are synthetic, not disk/USB benchmarks.

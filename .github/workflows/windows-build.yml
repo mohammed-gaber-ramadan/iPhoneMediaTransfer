@@ -1,0 +1,24 @@
+name: Windows software validation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Native and managed build, tests, publish, UI smoke
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-usb-probe-unqualified
+          path: |
+            artifacts/Desktop
+            artifacts/Cli
+            artifacts/build-hashes.json
+      # No hosted runner has Mohammed's iPhone attached. This workflow cannot pass
+      # the physical-device gate and does not publish a production release.

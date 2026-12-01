@@ -1,0 +1,41 @@
+{
+  "scope": "Source structure and actual SQLite SQL, not managed/Windows compilation or hardware qualification",
+  "checks": [
+    {
+      "check": "98 XML/project/XAML/manifest files parse; project references resolve",
+      "status": "passed"
+    },
+    {
+      "check": "MainWindow.xaml: 23 event handlers exist; 43 control names unique; literal braces escaped",
+      "status": "passed"
+    },
+    {
+      "check": "HistoryWindow.xaml: 7 event handlers exist; 14 control names unique; literal braces escaped",
+      "status": "passed"
+    },
+    {
+      "check": "SDK selection JSON parses",
+      "status": "passed"
+    },
+    {
+      "check": "Exact SQLite schema executes with expected backup columns",
+      "status": "passed"
+    },
+    {
+      "check": "Exact journal upsert and latest-incomplete query execute, respect device scope and status changes",
+      "status": "passed"
+    },
+    {
+      "check": "SQLite preserves 64-bit media sizes and prevents case-insensitive duplicate destinations",
+      "status": "passed"
+    },
+    {
+      "check": "Source audit found no network-client construction, source deletion or write-access request",
+      "status": "passed"
+    }
+  ],
+  "managed_test_cases_authored": 42,
+  "managed_tests_executed": false,
+  "windows_build_executed": false,
+  "hardware_gate": "not run"
+}

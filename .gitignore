@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+artifacts/
+/native/build-probe/
+.vs/
+*.user
+*.sqlite3*
+*.partial
+catalog.jsonl
+transfer-report.json
+last-transfer.json
+events.jsonl
+events.jsonl.previous
+*.imt-album.txt
+process-samples.csv
+*.pfx
+*.snk

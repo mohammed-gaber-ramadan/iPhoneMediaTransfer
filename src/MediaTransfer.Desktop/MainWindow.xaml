@@ -1,0 +1,118 @@
+<Window x:Class="MediaTransfer.Desktop.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="iPhone Media Transfer" Width="1380" Height="920" MinWidth="1040" MinHeight="740"
+ Background="#F5F7FB" WindowStartupLocation="CenterScreen" WindowState="Maximized">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="24">
+   <Grid Margin="2,0,2,16">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel><TextBlock Text="iPhone Media Transfer" FontSize="28" FontWeight="SemiBold"/><TextBlock Text="Move original photos and videos safely over USB" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel>
+    <StackPanel Grid.Column="1" HorizontalAlignment="Right"><TextBlock x:Name="VersionText" Text="Portable edition" FontWeight="SemiBold" HorizontalAlignment="Right"/><TextBlock Text="Local-only · No account · No telemetry" Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel>
+   </Grid>
+
+   <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Border Width="36" Height="36" CornerRadius="18" Background="#E8F0FF" VerticalAlignment="Top"><TextBlock Text="1" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <StackPanel Grid.Column="1" Margin="14,0,18,0"><TextBlock Text="Connect your iPhone" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DeviceStatus" Text="Connect and unlock your iPhone, then tap Trust if prompted." Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,10" TextWrapping="Wrap"/><TextBlock x:Name="DeviceDetail" Text="Windows will show the device name after it connects." FontSize="12" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"/></StackPanel>
+     <WrapPanel Grid.Column="2" VerticalAlignment="Center">
+      <ComboBox x:Name="Devices" Width="250" TextSearch.TextPath="Name" AutomationProperties.Name="Connected device" SelectionChanged="DeviceChanged"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+      <Button x:Name="DriverHelpButton" Content="Apple device help" Click="OpenAppleDeviceHelp" ToolTip="Official Apple instructions for connecting an iPhone to Windows"/>
+      <Button x:Name="RefreshButton" Content="Refresh" Click="RefreshDevices"/>
+      <Button x:Name="ScanButton" Content="Scan iPhone" Click="ScanMedia" Style="{StaticResource PrimaryButton}" Margin="0"/>
+     </WrapPanel>
+    </Grid>
+   </Border>
+
+   <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+    <StackPanel>
+     <Grid Margin="0,0,0,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Border Width="36" Height="36" CornerRadius="18" Background="#E8F0FF"><TextBlock Text="2" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <StackPanel Grid.Column="1" Margin="14,0,0,0"><TextBlock Text="Choose photos and videos" Style="{StaticResource SectionTitle}"/><TextBlock Text="Browse media exposed by Windows, or import an album list created by your iPhone Shortcut." Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal"><Button x:Name="ManifestButton" Content="Import album list…" Click="ImportAlbumManifest"/><Button x:Name="ClearManifestButton" Content="Clear album" Click="ClearAlbumManifest" Margin="0"/></StackPanel>
+     </Grid>
+
+     <Border Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
+      <StackPanel>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,10,0"><Label Content="Media view"/><ComboBox x:Name="CollectionFilter" SelectionChanged="FilterChanged" SelectedIndex="0"><ComboBoxItem Content="All media"/><ComboBoxItem Content="Photos"/><ComboBoxItem Content="Videos"/><ComboBoxItem Content="Recent media"/><ComboBoxItem Content="Source folders"/><ComboBoxItem Content="Imported album"/></ComboBox></StackPanel>
+        <StackPanel Grid.Column="1" Margin="0,0,10,0"><Label Content="Source folder"/><ComboBox x:Name="SourceFolderFilter" SelectionChanged="FilterChanged" ToolTip="Storage folder exposed by the Apple Windows driver" AutomationProperties.Name="Source folder"/></StackPanel>
+        <StackPanel Grid.Column="2" Margin="0,0,10,0"><Label Content="Search"/><TextBox x:Name="Search" AutomationProperties.Name="Search filename or source folder" TextChanged="FilterChanged"/></StackPanel>
+        <StackPanel Grid.Column="3"><Label Content="Media type"/><ComboBox x:Name="TypeFilter" SelectionChanged="FilterChanged" SelectedIndex="0"><ComboBoxItem Content="Photos + videos"/><ComboBoxItem Content="Photos only"/><ComboBoxItem Content="Videos only"/></ComboBox></StackPanel>
+       </Grid>
+       <Grid Margin="0,12,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="155"/><ColumnDefinition Width="155"/><ColumnDefinition Width="165"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,10,0"><Label Content="From date" HorizontalContentAlignment="Center"/><DatePicker x:Name="FromDate" SelectedDateChanged="FilterChanged"/></StackPanel>
+        <StackPanel Grid.Column="1" Margin="0,0,10,0"><Label Content="To date" HorizontalContentAlignment="Center"/><DatePicker x:Name="ToDate" SelectedDateChanged="FilterChanged"/></StackPanel>
+        <StackPanel Grid.Column="2" Margin="0,0,10,0"><Label Content="Minimum size (MB)" HorizontalContentAlignment="Center"/><TextBox x:Name="MinSize" TextChanged="FilterChanged" AutomationProperties.Name="Minimum file size in megabytes"/></StackPanel>
+        <Button Grid.Column="3" Content="Videos over 1 GB" Click="LargeVideos" VerticalAlignment="Bottom" Height="40"/>
+        <Button Grid.Column="4" Content="Clear filters" Click="ClearFilters" VerticalAlignment="Bottom" Height="40"/>
+        <TextBlock Grid.Column="5" x:Name="FilterStatus" Text="No additional filters" Foreground="{StaticResource MutedTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12,0,0,10" TextWrapping="Wrap"/>
+       </Grid>
+      </StackPanel>
+     </Border>
+
+     <Grid Margin="0,0,0,10">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Button Content="Select all shown" Click="SelectMatching"/><Button Grid.Column="1" Content="Clear selection" Click="ClearSelection"/>
+      <StackPanel Grid.Column="2" HorizontalAlignment="Right"><TextBlock x:Name="SelectionSummary" FontWeight="SemiBold" HorizontalAlignment="Right"/><TextBlock x:Name="ManifestStatus" Foreground="{StaticResource MutedTextBrush}" FontSize="12" HorizontalAlignment="Right" TextWrapping="Wrap" MaxWidth="760"/></StackPanel>
+     </Grid>
+
+     <DataGrid x:Name="MediaGrid" Height="300" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" SelectionUnit="FullRow" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" SelectionChanged="SelectionChanged" CanUserAddRows="False" GridLinesVisibility="Horizontal" HeadersVisibility="Column" RowHeight="36" BorderBrush="{StaticResource BorderBrush}" AlternatingRowBackground="#F8FAFC">
+      <DataGrid.Columns>
+       <DataGridTemplateColumn Width="42" IsReadOnly="False"><DataGridTemplateColumn.Header><CheckBox x:Name="SelectAllCheckBox" IsThreeState="True" ToolTip="Select or clear all shown items" AutomationProperties.Name="Select all matching results" Checked="SelectAllToggled" Unchecked="SelectAllToggled"/></DataGridTemplateColumn.Header><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type DataGridRow}}, Mode=OneWay}" PreviewMouseLeftButtonDown="RowSelectionCheckBoxMouseDown" Click="RowSelectionCheckBoxClicked" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="Select media item"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+       <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="85" IsReadOnly="True"/><DataGridTextColumn Header="Filename" Binding="{Binding FileName}" Width="230" IsReadOnly="True"/><DataGridTextColumn Header="Size" Binding="{Binding DisplaySize}" Width="110" IsReadOnly="True"/><DataGridTextColumn Header="Date" Binding="{Binding Created}" Width="190" IsReadOnly="True"/><DataGridTextColumn Header="Source folder" Binding="{Binding SourceFolder}" Width="*" IsReadOnly="True"/>
+      </DataGrid.Columns>
+     </DataGrid>
+    </StackPanel>
+   </Border>
+
+   <Grid Margin="0,0,0,12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+    <Border Grid.Column="0" Style="{StaticResource Card}" x:Name="TransferSettings">
+     <StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><Border Width="36" Height="36" CornerRadius="18" Background="#E8F0FF"><TextBlock Text="3" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel Margin="14,0,0,0"><TextBlock Text="Choose destination" Style="{StaticResource SectionTitle}"/><TextBlock Text="D:\ is the default destination. Choose another drive or folder when needed." Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></StackPanel>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="Destination" TextChanged="DestinationChanged" AutomationProperties.Name="Destination folder"/><Button Grid.Column="1" Content="Browse…" Click="BrowseDestination" Margin="8,0,8,0"/><Button Grid.Column="2" Content="Open folder" Click="OpenDestination" Margin="0"/></Grid>
+      <TextBlock x:Name="DestinationStatus" Foreground="{StaticResource MutedTextBrush}" Margin="0,7,0,0"/>
+      <Expander x:Name="TransferOptionsExpander" Header="Transfer options" Margin="0,8,0,0">
+       <StackPanel Margin="0,8,0,0">
+        <WrapPanel><TextBlock Text="Verification" VerticalAlignment="Center" Margin="0,0,8,0"/><ComboBox x:Name="Verification" Width="150"/><TextBlock Text="Existing files" VerticalAlignment="Center" Margin="16,0,8,0"/><ComboBox x:Name="Duplicates" Width="160"/></WrapPanel>
+        <CheckBox x:Name="IncludeDuplicates" Content="Copy intentional duplicate media as separate files" IsChecked="True" Checked="DuplicateMediaOptionChanged" Unchecked="DuplicateMediaOptionChanged" Margin="0,10,0,0"/>
+        <CheckBox x:Name="Originals" Content="Keep Originals is enabled on this iPhone (Settings → Apps → Photos)." Margin="0,8,0,0"/>
+        <TextBlock Text="Files use the standard Photos/Videos date folders." Foreground="{StaticResource MutedTextBrush}" Margin="0,8,0,0"/>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </Border>
+    <Border Grid.Column="2" Style="{StaticResource Card}">
+     <StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><Border Width="36" Height="36" CornerRadius="18" Background="#E8F0FF"><TextBlock Text="4" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><StackPanel Margin="14,0,0,0"><TextBlock Text="Transfer" Style="{StaticResource SectionTitle}"/><TextBlock Text="Review the selection, then start the copy." Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0"/></StackPanel></StackPanel>
+      <WrapPanel><Button x:Name="CopyButton" Content="Transfer selected" Click="CopySelected" Style="{StaticResource PrimaryButton}"/><Button x:Name="ImportButton" Content="Import new media" Click="ImportNew"/><Button x:Name="HistoryButton" Content="History and retry" Click="OpenTransferHistory" Margin="0"/></WrapPanel>
+      <ProgressBar x:Name="Overall" Height="8" Minimum="0" Maximum="100" Margin="0,14,0,10"/>
+      <Border x:Name="TransferStatusPanel" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <TextBlock x:Name="ProgressTitle" Text="Ready" FontWeight="SemiBold" FontSize="14"/>
+         <TextBlock x:Name="ProgressText" Text="Choose media to begin a transfer." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+         <StackPanel>
+          <TextBlock x:Name="CompletedStatus" Text="Copied: 0" Foreground="#08783E" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          <TextBlock x:Name="AlreadyCopiedStatus" Text="Already copied: 0" Foreground="#305986" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          <TextBlock x:Name="SkippedStatus" Text="Skipped by settings: 0" Foreground="#8A5A00" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          <TextBlock x:Name="FailedStatus" Text="Failed: 0" Foreground="#B42318" FontWeight="SemiBold" Margin="0,2,0,0"/>
+         </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0"><Button x:Name="PauseButton" Content="Pause after file" Click="PauseResume" IsEnabled="False"/><Button x:Name="CancelButton" Content="Cancel" Click="CancelOperation" IsEnabled="False" Style="{StaticResource DangerButton}" Margin="0"/></StackPanel>
+       </Grid>
+      </Border>
+     </StackPanel>
+    </Border>
+   </Grid>
+
+   <Expander Header="Diagnostics and support" Margin="2,0,2,0"><Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DiagnosticsText" Text="Windows USB does not expose iPhone album membership or the iOS version. Album lists are matched locally by filename and timestamp." Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="Open logs" Click="OpenLogs"/><Button Content="Open last report" Click="OpenLastReport" Margin="0"/></StackPanel></Grid></Expander>
+  </StackPanel>
+ </ScrollViewer>
+</Window>
