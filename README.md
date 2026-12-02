@@ -1,6 +1,6 @@
 # iPhone Media Transfer for Windows
 
-**Version 1.1.5 — portable Windows 11 desktop release.**
+**Version 1.2.0 — portable Windows 11 desktop release.**
 
 The project contains a Windows WPD adapter, C# transfer engine, SQLite backup
 index, command-line diagnostics, and a WPF desktop application. The published
@@ -50,7 +50,7 @@ portable package:
 .\scripts\build.ps1 -Portable
 ```
 
-This creates a versioned archive such as `artifacts\iPhoneMediaTransfer-1.1.5-portable-win-x64.zip`.
+This creates a versioned archive such as `artifacts\iPhoneMediaTransfer-1.2.0-portable-win-x64.zip`.
 Extract the entire folder on a Windows 11 x64 PC and run `Imt.Desktop.exe`.
 The app includes its .NET runtime; do not copy only the EXE because the WPD
 worker and runtime files beside it are required. Each target PC still needs
@@ -69,6 +69,8 @@ unlocked and trusted. See `PORTABLE-README.txt` inside the package.
 - Smart/skip/rename/replace/ask collision modes; indexed incremental imports.
 - Transfer history shows per-file outcomes, locates existing copies, and retries unfinished files with the original destination and settings.
 - **Export new from album** checks the selected album’s matches and copies new items into its named folder.
+- **Albums** loads several Shortcut lists for the current session and shows matched, missing, and ambiguous records before export. The screen includes instructions in English and Arabic.
+- Selecting a row shows a photo thumbnail or video poster when the iPhone supplies one over USB. **Play video** prepares an eligible file locally only when clicked. The toolbar includes format, sort, and reset controls, with date and size under **Advanced filters**.
 - Storage preflight, reserve checks during large writes, FAT32 large-file rejection.
 - Folder tokens and path confinement; possible same-stem companions co-located.
 - Diagnostic WPF media table with recycling virtualization, filters, selection,
@@ -79,7 +81,7 @@ unlocked and trusted. See `PORTABLE-README.txt` inside the package.
 
 ## Important limitations
 
-- WPD exposure on this iPhone/iOS/Apple-driver combination is not yet verified.
+- USB behavior varies with the iPhone, iOS version, Windows driver, and cable. See the release and hardware checks in `BUILD-STATUS.md`.
 - True iOS albums/favorites, edit graphs and authoritative Live Photo relationships
   are not established. Source folders are not relabeled as iOS albums.
 - The app copies exactly what iOS exposes; it cannot remotely confirm or change
@@ -88,12 +90,12 @@ unlocked and trusted. See `PORTABLE-README.txt` inside the package.
 - Concurrent device reads are intentionally fixed at one until benchmarked.
 - Timestamp extraction returns reported source dates with unknown timezone.
   Windows capture/modified timestamps are **not rewritten** using a guessed zone.
-- This build has no thumbnail gallery, media preview, full history UI, automatic
-  import rules, album UI, or source-storage dashboard. NAS writes are rejected.
+- In-app video playback depends on Windows codec support. The temporary playback copy is limited to 512 MiB. Export larger or unsupported videos to play them in another Windows player.
+- Media uses a searchable table with a preview pane. The album browser shows membership from imported Shortcut lists and the current USB scan.
 - Smart metadata skip assumes files with unchanged size/write time and matching
   indexed identity have not been externally corrupted. Use full hash audits for
   stronger assurance. Unindexed collisions are compared or kept separately.
-- No actual USB benchmark, Windows compile, .NET test or installer result is claimed.
+- A second-machine portable run and physical USB qualification remain open.
 
 See the explicit [feature status](docs/FEATURE-STATUS.md),
 [feasibility assessment](docs/FEASIBILITY.md),

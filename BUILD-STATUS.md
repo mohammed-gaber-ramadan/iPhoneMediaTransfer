@@ -1,6 +1,19 @@
 # Build and hardware status
 
-Updated: 2026-12-01 (Windows 11 validation machine)
+Updated: 2026-12-02 (Windows 11 validation machine)
+
+## Version 1.2.0 portable release
+
+Version 1.2.0 adds an Albums screen for several Shortcut lists, match diagnostics, a bilingual Shortcut guide, and a dedicated album export that uses the existing verified copy workflow. Lists are loaded for the current session. The media table adds automatic device thumbnails and video posters, on-demand playback, and grouped format, sort, reset, and advanced filter controls.
+
+- The Windows Release build passed with zero warnings and zero errors on .NET SDK 10.0.401.
+- All 47 managed tests passed. New cases cover matched, missing, ambiguous, duplicate, and competing imported-media records.
+- The updated Windows USB worker built with the Windows SDK 26100. Native streaming tests passed (1/1) and source checks passed (10/10).
+- The Windows UI smoke test passed for the toolbar, advanced filters, preview panel, Albums screen, bilingual guide entry, and transfer history. A separate Albums test exercised multiple imports, filters, counts, right-to-left Arabic, and Browse and Export routing with simulated data.
+- All eight isolated preview checks passed, including photo and video poster decoding, stale selection cancellation, no full-file read on selection, on-demand Windows playback of a synthetic AVI, temporary file cleanup, and the 512 MiB playback limit.
+- The updated worker completed discovery and found zero Apple mobile devices on this Windows session. Physical previews, album exports, USB recovery, multi-gigabyte transfer, and a second-machine run remain open.
+
+The owner approved the Windows 11 x64 portable release on 2026-12-02. The release archive is `iPhoneMediaTransfer-1.2.0-portable-win-x64.zip`, with an adjacent SHA-256 checksum. Its application and runtime were verified in the extracted candidate.
 
 ## Version 1.1.5 portable release
 

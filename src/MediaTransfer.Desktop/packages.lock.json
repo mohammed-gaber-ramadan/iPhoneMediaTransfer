@@ -53,7 +53,7 @@
       "mediatransfer.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "MediaTransfer.Core": "[1.1.5, )",
+          "MediaTransfer.Core": "[1.2.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )"
         }
       }

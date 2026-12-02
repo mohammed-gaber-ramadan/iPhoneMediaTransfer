@@ -5,7 +5,12 @@ using MediaTransfer.Core;
 
 namespace MediaTransfer.Infrastructure;
 
-public sealed class WpdMediaSource(string workerPath) : IMediaSource
+public interface IMediaThumbnailSource
+{
+    Task<byte[]> ReadThumbnailAsync(MediaAsset asset, CancellationToken token);
+}
+
+public sealed class WpdMediaSource(string workerPath) : IMediaSource, IMediaThumbnailSource
 {
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private Process Start(params string[] arguments)
@@ -63,9 +68,36 @@ public sealed class WpdMediaSource(string workerPath) : IMediaSource
     public IAsyncEnumerable<MediaAsset> ScanAsync(DeviceInfo device, CancellationToken token) =>
         Lines<MediaAsset>(["scan", device.Id, device.Name], token);
 
-    public async Task<SourceRead> OpenAsync(MediaAsset asset, CancellationToken token)
+    public Task<SourceRead> OpenAsync(MediaAsset asset, CancellationToken token) =>
+        OpenReadAsync(asset, ["stream", asset.DeviceId, asset.PersistentId, asset.SourcePath, asset.DeviceName], token);
+
+    public async Task<byte[]> ReadThumbnailAsync(MediaAsset asset, CancellationToken token)
     {
-        var process = Start("stream", asset.DeviceId, asset.PersistentId, asset.SourcePath, asset.DeviceName);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        try
+        {
+            await using var read = await OpenReadAsync(asset,
+                ["thumbnail", asset.DeviceId, asset.PersistentId, asset.SourcePath, asset.DeviceName, asset.ObjectId], timeout.Token);
+            using var bytes = new MemoryStream();
+            byte[] buffer = new byte[32768];
+            int count;
+            while ((count = await read.Stream.ReadAsync(buffer.AsMemory(), timeout.Token)) != 0)
+            {
+                if (bytes.Length + count > 4 * 1024 * 1024) throw new SourceFailure("ThumbnailTooLarge", false);
+                bytes.Write(buffer, 0, count);
+            }
+            await read.CompleteAsync(timeout.Token);
+            return bytes.ToArray();
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new SourceFailure("DeviceTimeout"); }
+    }
+
+    private async Task<SourceRead> OpenReadAsync(MediaAsset asset, string[] args, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var process = Start(args);
+        using var waitingForHeader = token.Register(() => Kill(process));
         try
         {
             var header = await process.StandardError.ReadLineAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(60), token);
@@ -88,7 +120,9 @@ public sealed class WpdMediaSource(string workerPath) : IMediaSource
         if (text.Contains("80070005", StringComparison.OrdinalIgnoreCase)) return new("AccessUnavailableUnlockTrust", false);
         if (text.Contains("8007048F", StringComparison.OrdinalIgnoreCase) || text.Contains("8007001F", StringComparison.OrdinalIgnoreCase))
             return new("DisconnectedReconnectAndRescan");
-        if (text.Contains("SourceChanged", StringComparison.Ordinal)) return new("SourceChangedRescanRequired", false);
+        if (text.Contains("SourceChanged", StringComparison.Ordinal) || text.Contains("IdentityChanged", StringComparison.Ordinal)) return new("SourceChangedRescanRequired", false);
+        if (text.Contains("ThumbnailUnavailable", StringComparison.Ordinal) || text.Contains("ThumbnailTooLarge", StringComparison.Ordinal))
+            return new("ThumbnailUnavailable", false);
         if (text.Contains("MediaUnavailable", StringComparison.Ordinal)) return new("MediaUnavailableRescan", false);
         if (text.Contains("SizeUnavailable", StringComparison.Ordinal)) return new("SizeUnavailable", false);
         return new("DeviceReadFailedReconnectAndRescan");

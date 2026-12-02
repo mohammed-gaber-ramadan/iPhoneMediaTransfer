@@ -93,8 +93,20 @@ std::string property_keys(IPortableDeviceProperties* properties, const std::wstr
     return result + "]";
 }
 
+void write_stdout(const unsigned char* buffer, std::uint32_t length) {
+    auto output = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD offset = 0;
+    while (offset < length) {
+        DWORD written = 0;
+        if (!WriteFile(output, buffer + offset, length - offset, &written, nullptr))
+            throw HrError{HRESULT_FROM_WIN32(GetLastError()), "PipeWrite"};
+        if (!written) throw std::runtime_error("PipeClosed");
+        offset += written;
+    }
+}
+
 struct Asset {
-    std::wstring id, puid, path, name;
+    std::wstring id, puid, path, name, parentId;
     std::optional<ULONGLONG> size, duration;
     std::optional<DWORD> width, height;
     std::string created, modified, kind;
@@ -135,6 +147,7 @@ public:
         check(properties->GetValues(id.c_str(), nullptr, &values), "GetValues");
         Asset a;
         a.id = id;
+        a.parentId = string_value(values.Get(), WPD_OBJECT_PARENT_ID);
         a.puid = string_value(values.Get(), WPD_OBJECT_PERSISTENT_UNIQUE_ID);
         a.name = string_value(values.Get(), WPD_OBJECT_ORIGINAL_FILE_NAME);
         if (a.name.empty()) a.name = string_value(values.Get(), WPD_OBJECT_NAME);
@@ -249,7 +262,7 @@ public:
             }
         }
     }
-    Asset resolve(const std::wstring& puid, const std::wstring& path) {
+    Asset resolve(const std::wstring& puid, const std::wstring& path, bool allowPathScan = true) {
         if (!puid.empty()) {
             ComPtr<IPortableDevicePropVariantCollection> from, to;
             check(CoCreateInstance(CLSID_PortableDevicePropVariantCollection, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&from)), "PuidCollection");
@@ -271,6 +284,7 @@ public:
             // Some drivers expose PUIDs but cannot translate them. A fresh exact-path
             // lookup is acceptable only if the same PUID and metadata still match.
         }
+        if (!allowPathScan) throw std::runtime_error("MediaUnavailable");
         std::optional<Asset> match;
         walk([&](const Asset& a) { if (a.path == path) {
             if (match) throw std::runtime_error("AmbiguousSourcePath"); match = a;
@@ -279,6 +293,53 @@ public:
         if (!puid.empty() && match->puid != puid) throw std::runtime_error("IdentityChanged");
         return *match;
     }
+    void thumbnail(const std::wstring& deviceId, const std::wstring& deviceName,
+                   const std::wstring& objectId, const std::wstring& puid, const std::wstring& sourcePath) {
+        // Object IDs can change between sessions. Validate the fast scan hint and
+        // avoid walking the entire catalog just to hover or browse a row.
+        Asset a;
+        try { a = get(objectId, L""); }
+        catch (const HrError&) {
+            if (puid.empty()) throw;
+            a = resolve(puid, sourcePath, false);
+        }
+        if (a.puid != puid) {
+            if (puid.empty()) throw std::runtime_error("IdentityChanged");
+            a = resolve(puid, sourcePath, false);
+        }
+        if (puid.empty()) {
+            auto parent = a.parentId;
+            std::wstring path = a.name;
+            unsigned depth = 0;
+            while (parent != WPD_DEVICE_OBJECT_ID) {
+                if (parent.empty() || ++depth > 64) throw std::runtime_error("IdentityChanged");
+                auto folder = get(parent, L"");
+                path = folder.name + L"/" + path;
+                parent = folder.parentId;
+            }
+            if (path != sourcePath) throw std::runtime_error("IdentityChanged");
+        }
+        a.path = sourcePath;
+        ComPtr<IPortableDeviceResources> resources;
+        check(content->Transfer(&resources), "TransferInterface");
+        ComPtr<IStream> input;
+        DWORD optimal = 0;
+        check(resources->GetStream(a.id.c_str(), WPD_RESOURCE_THUMBNAIL, STGM_READ, &optimal, &input), "ThumbnailUnavailable");
+        std::cerr << a.json(deviceId, deviceName) << '\n' << std::flush;
+        constexpr unsigned limit = 4 * 1024 * 1024;
+        std::vector<unsigned char> buffer(32 * 1024);
+        unsigned total = 0;
+        while (true) {
+            ULONG count = 0;
+            check(input->Read(buffer.data(), static_cast<ULONG>(buffer.size()), &count), "ThumbnailRead");
+            if (count == 0) break;
+            if (count > buffer.size() || count > limit - total) throw std::runtime_error("ThumbnailTooLarge");
+            write_stdout(buffer.data(), count);
+            total += count;
+        }
+        if (total == 0) throw std::runtime_error("ThumbnailUnavailable");
+    }
+
     void stream(const Asset& a, const std::wstring& deviceId, const std::wstring& deviceName) {
         if (!a.size || *a.size > static_cast<ULONGLONG>(INT64_MAX)) throw std::runtime_error("SizeUnavailable");
         ComPtr<IPortableDeviceResources> resources;
@@ -286,22 +347,12 @@ public:
         ComPtr<IStream> input; DWORD optimal = 1024 * 1024;
         check(resources->GetStream(a.id.c_str(), WPD_RESOURCE_DEFAULT, STGM_READ, &optimal, &input), "OpenStream");
         std::cerr << a.json(deviceId, deviceName) << '\n' << std::flush;
-        auto output = GetStdHandle(STD_OUTPUT_HANDLE);
         imt::pump(*a.size, optimal,
             [&](unsigned char* buffer, std::uint32_t capacity) {
                 ULONG read = 0;
                 check(input->Read(buffer, capacity, &read), "SourceRead");
                 return static_cast<std::uint32_t>(read);
-            }, [&](const unsigned char* buffer, std::uint32_t length) {
-                DWORD offset = 0;
-                while (offset < length) {
-                    DWORD written = 0;
-                    if (!WriteFile(output, buffer + offset, length - offset, &written, nullptr))
-                        throw HrError{HRESULT_FROM_WIN32(GetLastError()), "PipeWrite"};
-                    if (!written) throw std::runtime_error("PipeClosed");
-                    offset += written;
-                }
-            });
+            }, write_stdout);
         input.Reset();
         auto after = get(a.id, L"");
         if (after.size != a.size || after.created != a.created || after.modified != a.modified || after.puid != a.puid || after.name != a.name)
@@ -351,6 +402,9 @@ int wmain(int argc, wchar_t** argv) {
             Session session(argv[2]);
             auto asset = session.resolve(argv[3], argv[4]);
             session.stream(asset, argv[2], argv[5]);
+        } else if (argc == 7 && std::wstring(argv[1]) == L"thumbnail") {
+            Session session(argv[2]);
+            session.thumbnail(argv[2], argv[5], argv[6], argv[3], argv[4]);
         } else { std::cerr << "{\"error\":\"InvalidArguments\"}\n"; return 2; }
         return 0;
     } catch (const HrError& e) {

@@ -88,42 +88,107 @@ public sealed class AlbumManifest
     {
         var candidates = DuplicateSelection.Apply(
             scannedAssets.Where(a => a.Kind is "Photo" or "Video"), includeDuplicateMediaCopies).ToList();
-        var exact = candidates.Where(Matches).ToList();
-        var matched = new HashSet<MediaAsset>(exact);
-        var matchedRecordKeys = exact.Where(a => a.SourceDate != null)
-            .Select(a => Key(Path.GetFileNameWithoutExtension(a.FileName), a.SourceDate!.Value))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var byBaseName = candidates.GroupBy(a => Path.GetFileNameWithoutExtension(a.FileName).Trim(), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var exactByKey = candidates.Where(a => a.SourceDate.HasValue).ToLookup(
+            a => Key(Path.GetFileNameWithoutExtension(a.FileName), a.SourceDate!.Value), StringComparer.OrdinalIgnoreCase);
+        var byBaseName = candidates.ToLookup(a => Path.GetFileNameWithoutExtension(a.FileName).Trim(), StringComparer.OrdinalIgnoreCase);
+        var matched = new HashSet<MediaAsset>();
+        var diagnostics = new Dictionary<ManifestRecord, AlbumRecordDiagnostic>();
+        var exactCount = 0;
         var fallbackCount = 0;
         var timestampFallbackCount = 0;
 
-        foreach (var record in entries.Values)
+        void Explain(ManifestRecord record, AlbumRecordStatus status, string reason, int candidateCount)
         {
-            if (!byBaseName.TryGetValue(record.BaseName, out var sameName) || sameName.Count != 1) continue;
-            var candidate = sameName[0];
-            if (Matches(candidate)) continue;
-            if (matched.Add(candidate)) { fallbackCount++; matchedRecordKeys.Add(Key(record.BaseName, record.Taken)); }
+            diagnostics[record] = new(record.BaseName, record.Taken, status, reason, candidateCount);
         }
 
-        // Photos gives some imported assets a UUID-style name while WPD exposes
-        // a different generated filename. A unique, near-identical timestamp is
-        // sufficient only for those UUID records; ordinary filenames never use
-        // this fallback and ambiguous timestamps remain excluded.
-        foreach (var record in entries.Values)
+        foreach (var (key, record) in entries)
         {
-            if (!Guid.TryParse(record.BaseName, out _)) continue;
-            var nearby = candidates.Where(a => !matched.Contains(a) && a.SourceDate is { } date &&
-                Math.Abs((date - record.Taken).TotalSeconds) <= ImportedNameTimestampTolerance.TotalSeconds).ToList();
-            if (nearby.Count == 1 && matched.Add(nearby[0]))
+            var exact = exactByKey[key];
+            var count = exact.Count();
+            if (count == 0) continue;
+            matched.UnionWith(exact);
+            exactCount += count;
+            Explain(record, AlbumRecordStatus.Matched, "The base name and capture time match.", count);
+        }
+
+        foreach (var group in entries.Values.Where(record => !diagnostics.ContainsKey(record))
+            .GroupBy(record => record.BaseName, StringComparer.OrdinalIgnoreCase))
+        {
+            var sameName = byBaseName[group.Key].ToList();
+            foreach (var record in group)
             {
-                timestampFallbackCount++;
-                matchedRecordKeys.Add(Key(record.BaseName, record.Taken));
+                if (sameName.Count == 0)
+                    Explain(record, AlbumRecordStatus.Missing, "The USB scan contains no photo or video with this base name.", 0);
+                else if (sameName.Count > 1)
+                    Explain(record, AlbumRecordStatus.Ambiguous, "Several scanned files share this name and none matches the capture time.", sameName.Count);
+                else if (matched.Contains(sameName[0]))
+                    Explain(record, AlbumRecordStatus.Missing, "The only file with this name already matches another record's capture time.", 0);
+                else if (group.Count() > 1)
+                    Explain(record, AlbumRecordStatus.Ambiguous, "Several manifest records could refer to the same scanned file.", 1);
+                else
+                {
+                    matched.Add(sameName[0]);
+                    fallbackCount++;
+                    Explain(record, AlbumRecordStatus.Matched, "One scanned file has this base name. The capture time differs or is unavailable.", 1);
+                }
             }
         }
 
-        return new AlbumManifestMatch(matched, matchedRecordKeys.Count, exact.Count, fallbackCount, timestampFallbackCount,
-            includeDuplicateMediaCopies ? 0 : DuplicateRecordCount);
+        // Snapshot both sides before assigning UUID records. A single candidate
+        // shared by two records is ambiguous regardless of their manifest order.
+        var imported = entries.Values.Where(record => Guid.TryParse(record.BaseName, out _) &&
+            diagnostics[record].Status != AlbumRecordStatus.Matched).ToList();
+        if (imported.Count > 0)
+        {
+            var remaining = candidates.Where(a => !matched.Contains(a)).Select(a => (Asset: a, Date: a.SourceDate))
+                .Where(item => item.Date.HasValue).OrderBy(item => item.Date).ToList();
+            var candidateTicks = remaining.Select(item => item.Date!.Value.Ticks).ToArray();
+            var recordTicks = imported.Select(record => record.Taken.Ticks).Order().ToArray();
+            foreach (var record in imported)
+            {
+                var (start, count) = Nearby(candidateTicks, record.Taken.Ticks);
+                if (count == 0)
+                {
+                    if (diagnostics[record].Status == AlbumRecordStatus.Missing)
+                        Explain(record, AlbumRecordStatus.Missing, "No available file matches this imported name or falls within 30 seconds of its capture time.", 0);
+                }
+                else if (count > 1)
+                    Explain(record, AlbumRecordStatus.Ambiguous, "Several available files fall within 30 seconds of this imported item's capture time.", count);
+                else if (Nearby(recordTicks, candidateTicks[start]).Count > 1)
+                    Explain(record, AlbumRecordStatus.Ambiguous, "The nearby file also falls within 30 seconds of another imported record.", 1);
+                else
+                {
+                    matched.Add(remaining[start].Asset);
+                    timestampFallbackCount++;
+                    Explain(record, AlbumRecordStatus.Matched, "One available file falls within 30 seconds of this imported item's capture time.", 1);
+                }
+            }
+        }
+
+        var records = entries.Values.Select(record => diagnostics[record]).ToArray();
+        return new AlbumManifestMatch(matched, records.Count(r => r.Status == AlbumRecordStatus.Matched),
+            exactCount, fallbackCount, timestampFallbackCount, includeDuplicateMediaCopies ? 0 : DuplicateRecordCount)
+            { Records = records };
+    }
+
+    private static (int Start, int Count) Nearby(long[] sortedTicks, long center)
+    {
+        var tolerance = ImportedNameTimestampTolerance.Ticks;
+        var start = LowerBound(sortedTicks, center - tolerance);
+        return (start, LowerBound(sortedTicks, center + tolerance + 1) - start);
+    }
+
+    private static int LowerBound(long[] values, long value)
+    {
+        int low = 0, high = values.Length;
+        while (low < high)
+        {
+            int middle = low + (high - low) / 2;
+            if (values[middle] < value) low = middle + 1;
+            else high = middle;
+        }
+        return low;
     }
 
     private static string Key(string baseName, DateTime taken) =>
@@ -134,4 +199,12 @@ public sealed class AlbumManifest
 
 public sealed record AlbumManifestMatch(IReadOnlySet<MediaAsset> Assets, int MatchedUniqueRecords,
     int ExactDateMatches, int UniqueNameFallbackMatches, int ImportedNameTimestampFallbackMatches,
-    int SkippedRepeatedRecords);
+    int SkippedRepeatedRecords)
+{
+    public IReadOnlyList<AlbumRecordDiagnostic> Records { get; init; } = [];
+}
+
+public enum AlbumRecordStatus { Matched, Missing, Ambiguous }
+
+public sealed record AlbumRecordDiagnostic(string BaseName, DateTime DateTaken, AlbumRecordStatus Status,
+    string Reason, int CandidateCount);

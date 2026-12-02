@@ -28,8 +28,6 @@ public partial class MainWindow : Window
     private readonly TransferService transfer;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly PauseGate pause = new();
-    private AlbumManifest? albumManifest;
-    private HashSet<string> albumManifestMatches = [];
     private CancellationTokenSource? operation;
     private readonly CancellationTokenSource lifetime = new();
     private bool refreshing, initialized, closingAfterCancel, scanComplete, updatingSelectAll;
@@ -43,6 +41,8 @@ public partial class MainWindow : Window
         view = (ListCollectionView)CollectionViewSource.GetDefaultView(assets);
         view.Filter = Matches;
         MediaGrid.ItemsSource = view;
+        FormatFilter.ItemsSource = new[] { "All formats" };
+        FormatFilter.SelectedIndex = 0;
         Verification.ItemsSource = Enum.GetValues<VerificationMode>(); Verification.SelectedItem = VerificationMode.Standard;
         Duplicates.ItemsSource = Enum.GetValues<DuplicateMode>(); Duplicates.SelectedItem = DuplicateMode.Smart;
         VersionText.Text = $"Version {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0"} · Portable";
@@ -110,7 +110,15 @@ public partial class MainWindow : Window
     {
         if (!initialized) return;
         var id = (Devices.SelectedItem as DeviceInfo)?.Id;
-        if (id != scannedDeviceId) { assets.Clear(); scanComplete = false; scannedDeviceId = null; }
+        if (id != scannedDeviceId)
+        {
+            scanComplete = false;
+            scannedDeviceId = null;
+            assets.Clear();
+            RefreshAlbumManifestMatches();
+            UpdateFormats();
+            UpdateMediaPreview();
+        }
         UpdateButtons();
     }
     private async void ScanMedia(object sender, RoutedEventArgs e)
@@ -140,6 +148,7 @@ public partial class MainWindow : Window
             foreach (var folder in assets.Select(a => a.SourceFolder).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase))
                 sourceFolders.Add(folder);
             SourceFolderFilter.ItemsSource = sourceFolders;
+            UpdateFormats();
             DeviceStatus.Text = assets.Count == 0 ? "No photos or videos were exposed. Check unlock, Trust, and locally downloaded originals." : $"Scan complete · {assets.Count:N0} photos and videos ready";
             DeviceDetail.Text = $"{device.Name} · Read-only USB scan · iOS version unavailable through Windows";
             Services.Log("scan_completed", new { mediaCount = assets.Count, photos = assets.Count(a => a.Kind == "Photo"), videos = assets.Count(a => a.Kind == "Video") });
@@ -155,31 +164,17 @@ public partial class MainWindow : Window
         if (collection == "Photos" && a.Kind != "Photo") return false;
         if (collection == "Videos" && a.Kind != "Video") return false;
         if (collection == "Recent media" && (a.SourceDate == null || a.SourceDate < DateTime.Today.AddDays(-30))) return false;
-        if (collection == "Source folders" && SourceFolderFilter.SelectedItem is string folder && !a.SourceFolder.Equals(folder, StringComparison.OrdinalIgnoreCase)) return false;
+        if (SourceFolderFilter.SelectedItem is string folder && !a.SourceFolder.Equals(folder, StringComparison.OrdinalIgnoreCase)) return false;
         if (collection == "Imported album" && (albumManifest == null || !albumManifestMatches.Contains(a.StableKey))) return false;
         if (!string.IsNullOrWhiteSpace(Search.Text) && !a.FileName.Contains(Search.Text, StringComparison.OrdinalIgnoreCase) && !a.SourcePath.Contains(Search.Text, StringComparison.OrdinalIgnoreCase)) return false;
         var type = (TypeFilter.SelectedItem as ComboBoxItem)?.Content?.ToString();
         if (type == "Photos only" && a.Kind != "Photo") return false;
         if (type == "Videos only" && a.Kind != "Video") return false;
+        if (FormatFilter.SelectedIndex > 0 && FormatFilter.SelectedItem is string format && FileFormat(a) != format) return false;
         if (FromDate.SelectedDate is { } from && (a.SourceDate == null || a.SourceDate < from)) return false;
-        if (ToDate.SelectedDate is { } to && (a.SourceDate == null || a.SourceDate >= to.AddDays(1))) return false;
+        if (ToDate.SelectedDate is { } to && (a.SourceDate == null || a.SourceDate.Value.Date > to.Date)) return false;
         if (double.TryParse(MinSize.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var mb) && (a.Size == null || a.Size < mb * 1_000_000)) return false;
         return true;
-    }
-    private void FilterChanged(object sender, RoutedEventArgs e) { if (initialized) { view.Refresh(); UpdateSelection(); UpdateFilterStatus(); UpdateButtons(); } }
-    private void LargeVideos(object sender, RoutedEventArgs e) { TypeFilter.SelectedIndex = 2; MinSize.Text = "1000"; UpdateFilterStatus(); }
-    private void ClearFilters(object sender, RoutedEventArgs e)
-    {
-        CollectionFilter.SelectedIndex = 0;
-        SourceFolderFilter.SelectedItem = null;
-        Search.Clear();
-        TypeFilter.SelectedIndex = 0;
-        FromDate.SelectedDate = null;
-        ToDate.SelectedDate = null;
-        MinSize.Clear();
-        view.Refresh();
-        UpdateSelection();
-        UpdateFilterStatus();
     }
     private void UpdateFilterStatus()
     {
@@ -189,13 +184,20 @@ public partial class MainWindow : Window
         if (SourceFolderFilter.SelectedItem is string) active.Add("source folder");
         if (!string.IsNullOrWhiteSpace(Search.Text)) active.Add("search");
         if (TypeFilter.SelectedIndex > 0) active.Add((TypeFilter.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "media type");
+        if (FormatFilter.SelectedIndex > 0 && FormatFilter.SelectedItem is string format) active.Add(format);
         if (FromDate.SelectedDate != null || ToDate.SelectedDate != null) active.Add("date range");
         if (double.TryParse(MinSize.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var mb)) active.Add($"minimum {mb:N0} MB");
         FilterStatus.Text = active.Count == 0 ? "No additional filters" : "Active: " + string.Join(" · ", active);
     }
     private void SelectMatching(object sender, RoutedEventArgs e) { MediaGrid.SelectAll(); UpdateSelection(); }
     private void ClearSelection(object sender, RoutedEventArgs e) { MediaGrid.UnselectAll(); UpdateSelection(); }
-    private void SelectionChanged(object sender, SelectionChangedEventArgs e) { if (initialized) { UpdateSelection(); UpdateButtons(); } }
+    private void SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!initialized) return;
+        UpdateSelection();
+        UpdateButtons();
+        UpdateMediaPreview();
+    }
     private void RowSelectionCheckBoxMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not CheckBox checkBox || ItemsControl.ContainerFromElement(MediaGrid, checkBox) is not DataGridRow row) return;
@@ -238,13 +240,19 @@ public partial class MainWindow : Window
     {
         if (operation != null) return;
         operation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token); UpdateButtons();
-        try { await action(operation.Token); }
+        try
+        {
+            await PreviewPane.SuspendAsync();
+            await action(operation.Token);
+        }
         catch (OperationCanceledException) { SetTransferStatus("Transfer cancelled", "Completed files were kept. Scan again before retrying."); Services.Log("operation_cancelled", new { }); }
         catch (Exception ex) { SetTransferStatus("Transfer stopped", Explain(ex)); Services.Log("operation_failed", new { error = ErrorCode(ex) }); }
         finally
         {
             operation.Dispose(); operation = null; pause.Resume(); PauseButton.Content = "Pause after file"; PauseButton.IsEnabled = false;
-            UpdateButtons(); if (closingAfterCancel) Close();
+            UpdateButtons();
+            if (closingAfterCancel) Close();
+            else UpdateMediaPreview();
         }
     }
     private void UpdateButtons()
@@ -257,8 +265,10 @@ public partial class MainWindow : Window
         ImportButton.IsEnabled = idle && scanComplete;
         ImportButton.Content = IsManifestView ? "Export new from album" : "Import new media";
         HistoryButton.IsEnabled = idle;
-        ManifestButton.IsEnabled = idle && scanComplete;
-        ClearManifestButton.IsEnabled = idle && albumManifest != null;
+        AlbumsButton.IsEnabled = idle && !albumsOpening;
+        ManifestButton.IsEnabled = idle && !albumsOpening;
+        ClearManifestButton.IsEnabled = idle;
+        ClearManifestButton.Visibility = IsManifestView ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = !idle;
     }
     private void PauseResume(object sender, RoutedEventArgs e)
@@ -288,88 +298,6 @@ public partial class MainWindow : Window
         Services.Log("destination_selected", new { destination = selected });
     }
     private void DestinationChanged(object sender, TextChangedEventArgs e) { if (initialized) UpdateDestinationStatus(); }
-    private void ImportAlbumManifest(object sender, RoutedEventArgs e)
-    {
-        if (!scanComplete) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Choose an IMT album manifest",
-            Filter = "IMT album manifest (*.imt-album.txt)|*.imt-album.txt|Text files (*.txt)|*.txt|All files (*.*)|*.*",
-            CheckFileExists = true,
-            InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        AlbumManifest loadedManifest;
-        try
-        {
-            loadedManifest = AlbumManifest.Load(dialog.FileName);
-        }
-        catch (Exception ex)
-        {
-            ManifestStatus.Text = ExplainManifest(ex);
-            Services.Log("manifest_failed", new { error = ErrorCode(ex) });
-            return;
-        }
-
-        albumManifest = loadedManifest;
-        try
-        {
-            CollectionFilter.SelectedIndex = 5;
-            RefreshAlbumManifestMatches();
-            view.Refresh();
-            MediaGrid.SelectAll();
-            UpdateSelection();
-            UpdateButtons();
-            Services.Log("manifest_loaded", new { records = albumManifest.RecordCount, uniqueRecords = albumManifest.UniqueRecordCount, repeatedRecords = albumManifest.DuplicateRecordCount, includeDuplicateMedia = IncludeDuplicates.IsChecked == true, matched = albumManifestMatches.Count });
-        }
-        catch (Exception ex)
-        {
-            ManifestStatus.Text = "The album list was read, but its matches could not be displayed. Scan the iPhone again and retry.";
-            Services.Log("manifest_match_failed", new { error = ErrorCode(ex) });
-            return;
-        }
-
-        try
-        {
-            var albumFolder = albumManifest.EnsureExportFolder(Destination.Text);
-            ManifestStatus.Text += $" Album folder ready: {albumFolder}.";
-        }
-        catch (Exception ex)
-        {
-            ManifestStatus.Text += " The album is ready; its destination folder will be created when transfer starts.";
-            Services.Log("album_folder_prepare_failed", new { error = ErrorCode(ex) });
-        }
-    }
-    private void ClearAlbumManifest(object sender, RoutedEventArgs e)
-    {
-        albumManifest = null;
-        albumManifestMatches.Clear();
-        CollectionFilter.SelectedIndex = 0;
-        ManifestStatus.Text = "Album manifest cleared. All media views remain available.";
-        if (IsManifestView) MediaGrid.SelectAll(); else MediaGrid.UnselectAll();
-        view.Refresh();
-        UpdateSelection();
-        UpdateButtons();
-    }
-    private void RefreshAlbumManifestMatches()
-    {
-        if (albumManifest == null) { albumManifestMatches.Clear(); return; }
-        var includeDuplicates = IncludeDuplicates.IsChecked == true;
-        var result = albumManifest.ResolveMatches(assets, includeDuplicates);
-        albumManifestMatches = result.Assets.Select(a => a.StableKey).ToHashSet(StringComparer.Ordinal);
-        var fallbackDetails = new List<string>();
-        if (result.UniqueNameFallbackMatches > 0) fallbackDetails.Add($"{result.UniqueNameFallbackMatches:N0} matched by unique file name after a date mismatch");
-        if (result.ImportedNameTimestampFallbackMatches > 0) fallbackDetails.Add($"{result.ImportedNameTimestampFallbackMatches:N0} imported items matched by a unique nearby timestamp");
-        var fallback = fallbackDetails.Count == 0 ? "" : $" ({string.Join("; ", fallbackDetails)})";
-        var repeatedLabel = albumManifest.DuplicateRecordCount == 1 ? "entry" : "entries";
-        var copyLabel = albumManifest.DuplicateRecordCount == 1 ? "an intentional copy" : "intentional copies";
-        var duplicates = albumManifest.DuplicateRecordCount == 0 ? "" : includeDuplicates
-            ? $" {albumManifest.DuplicateRecordCount:N0} repeated album {repeatedLabel} will be treated as {copyLabel}."
-            : $" {albumManifest.DuplicateRecordCount:N0} repeated album {repeatedLabel} will be skipped by your duplicate setting.";
-        var missing = Math.Max(0, albumManifest.UniqueRecordCount - result.MatchedUniqueRecords);
-        var recovery = missing == 0 ? "All album items were found." : $"{missing:N0} item(s) were not found on this scan. If the phone was reset or media changed, create a new album list and scan again.";
-        ManifestStatus.Text = $"{albumManifest.AlbumName}: {result.Assets.Count:N0} transfer files matched from {albumManifest.UniqueRecordCount:N0} unique album entries.{duplicates}{fallback} {recovery}";
-    }
     private void DuplicateMediaOptionChanged(object sender, RoutedEventArgs e)
     {
         if (!initialized) return;
@@ -466,6 +394,7 @@ public partial class MainWindow : Window
     {
         if (operation != null) { e.Cancel = true; closingAfterCancel = true; operation.Cancel(); return; }
         timer.Stop(); lifetime.Cancel();
+        PreviewPane.SetSelection(source, null);
         if (history.IsValueCreated) history.Value.Dispose();
     }
     private static string Explain(Exception e) => e is SourceFailure sf ? sf.Code switch
