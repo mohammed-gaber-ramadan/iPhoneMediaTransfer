@@ -30,6 +30,7 @@ internal static partial class Program
         try
         {
             await RunTransferOutcomeTests();
+            await RunAlbumDiagnosticTests();
             await Test("full verification preserves exact bytes", async () =>
             {
                 var a = Asset(); var source = new FakeSource(); var result = await Run(a, Options("hash", VerificationMode.Maximum), source, new MemoryIndex());

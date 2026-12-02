@@ -20,8 +20,10 @@ for path in xml_files:
 passed(f'{len(xml_files)} XML/project/XAML/manifest files parse; project references resolve')
 
 desktop = root / 'src/MediaTransfer.Desktop'
-events = {'Click', 'SelectionChanged', 'TextChanged', 'SelectedDateChanged'}
-for xaml in (desktop / 'MainWindow.xaml', desktop / 'HistoryWindow.xaml'):
+events = {'Click', 'SelectionChanged', 'TextChanged', 'SelectedDateChanged', 'Sorting', 'CurrentCellChanged'}
+for xaml in sorted(desktop.glob('*.xaml')):
+    if xaml.stem == 'App':
+        continue
     code = '\n'.join(p.read_text() for p in desktop.glob(f'{xaml.stem}.*.cs'))
     handlers = set()
     names = set()
@@ -82,7 +84,8 @@ for forbidden in ('HttpClient(', 'WebClient(', 'DeleteObjects(', 'GENERIC_WRITE'
     assert forbidden not in all_source, forbidden
 passed('Source audit found no network-client construction, source deletion or write-access request')
 
-test_count = len(re.findall(r'await Test\(', (root/'tests/MediaTransfer.Tests/Program.cs').read_text()))
+test_count = sum(len(re.findall(r'\bawait\s+Test\s*\(', path.read_text()))
+                 for path in (root / 'tests/MediaTransfer.Tests').glob('*.cs'))
 output = {
     'scope': 'Source structure and actual SQLite SQL, not managed/Windows compilation or hardware qualification',
     'checks': checks,

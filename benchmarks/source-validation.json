@@ -2,15 +2,23 @@
   "scope": "Source structure and actual SQLite SQL, not managed/Windows compilation or hardware qualification",
   "checks": [
     {
-      "check": "98 XML/project/XAML/manifest files parse; project references resolve",
+      "check": "102 XML/project/XAML/manifest files parse; project references resolve",
       "status": "passed"
     },
     {
-      "check": "MainWindow.xaml: 23 event handlers exist; 43 control names unique; literal braces escaped",
+      "check": "AlbumsWindow.xaml: 9 event handlers exist; 20 control names unique; literal braces escaped",
       "status": "passed"
     },
     {
       "check": "HistoryWindow.xaml: 7 event handlers exist; 14 control names unique; literal braces escaped",
+      "status": "passed"
+    },
+    {
+      "check": "MainWindow.xaml: 27 event handlers exist; 49 control names unique; literal braces escaped",
+      "status": "passed"
+    },
+    {
+      "check": "MediaPreviewPane.xaml: 2 event handlers exist; 7 control names unique; literal braces escaped",
       "status": "passed"
     },
     {
@@ -34,7 +42,7 @@
       "status": "passed"
     }
   ],
-  "managed_test_cases_authored": 42,
+  "managed_test_cases_authored": 48,
   "managed_tests_executed": false,
   "windows_build_executed": false,
   "hardware_gate": "not run"
